@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "yts",
+  "name": "YTS",
+  "version": "0.1.0",
+  "api": ">=1.0,<2.0",
+  "description": "YTSRS movies and series magnet/stream resolver.",
+  "module": "eiga_ext_yts",
+  "entrypoint": "register",
+  "requires": [],
+  "defaults": {
+    "domains": {"site": "https://en.ytsrs.bz"},
+    "endpoints": {"search": "/search?q={query}"}
+  }
+}

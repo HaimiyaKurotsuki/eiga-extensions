@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "isaidub",
+  "name": "Isaidub",
+  "version": "0.1.0",
+  "api": ">=1.0,<2.0",
+  "description": "Isaidub dubbed and English catalogues.",
+  "module": "eiga_ext_isaidub",
+  "entrypoint": "register",
+  "requires": [],
+  "defaults": {
+    "domains": {"site": "https://isaiidub.com"},
+    "endpoints": {
+      "atoz_dubbed": "/tamil-atoz-dubbed-movies/",
+      "by_letter_dubbed": "/tamil-atoz-dubbed-movies/{first}",
+      "by_year_dubbed": "/tamil-{year}-dubbed-movies/",
+      "dubbed_movies": "/tamil-dubbed-movies/",
+      "english_movies": "/movie/hollywood-movies-in-english/"
+    },
+    "junk_titles": []
+  }
+}

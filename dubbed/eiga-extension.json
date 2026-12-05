@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "dubbed",
+  "name": "Dubbed",
+  "version": "0.1.0",
+  "api": ">=1.0,<2.0",
+  "description": "Combined dubbed search across Moviesda and Isaidub.",
+  "module": "eiga_ext_dubbed",
+  "entrypoint": "register",
+  "requires": ["moviesda", "isaidub"],
+  "defaults": {}
+}
