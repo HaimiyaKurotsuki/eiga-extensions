@@ -13,7 +13,14 @@ This repository contains site-specific extensions that register commands with th
 
 ## Use with eiga-cli
 
-Point `eiga-cli` at this repo (or install/copy extension directories into your extensions dir):
+Install a pinned release for reproducible provider discovery:
+
+```bash
+eiga-cli extensions install https://github.com/HaimiyaKurotsuki/eiga-extensions.git --ref v0.2.0
+eiga-cli extensions list
+```
+
+Or point `eiga-cli` at this repo (or install/copy extension directories into your extensions dir):
 
 ```bash
 # from eiga-cli source checkout (default config points to ../eiga-extensions)
@@ -26,6 +33,22 @@ python main.py isaidub --english -s "avatar" -y 2009
 python main.py dubbed -s "spider man"
 python main.py yts -s "jjk" --play
 ```
+
+## Global search providers
+
+Version 0.2.0 adds non-interactive search providers for `eiga-cli`'s global
+search (`eiga -s "<query>"` with no command):
+
+- `yts` — query/year provider with a custom release/stream resolve hook (`year_mode="text"`)
+- `moviesda` — catalogue provider (`year_mode="catalogue"`); numeric/Tamil-first
+  titles still need `-y`
+- `isaidub` — catalogue provider, dubbed by default (`defaults={"mode": "dubbed"}`);
+  set `extensions.isaidub.mode` to `english` to use the English catalogue
+- `dubbed` — `aggregate=True`, so core skips it during global fan-out to avoid
+  duplicate results; the standalone `dubbed` command is unchanged
+
+Providers return `SearchResult` objects and never prompt. Existing commands keep
+working exactly as before. See `eiga-cli/docs/extension-api.md` for the contract.
 
 ## Layout
 

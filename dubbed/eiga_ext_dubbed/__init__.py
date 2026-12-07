@@ -39,3 +39,8 @@ def register(registry) -> None:
     registry.add_command(name="dubbed", aliases=(), help="Search combined dubbed catalogues",
                          configure=configure_parser, handler=run,
                          description="Search both Moviesda and Isaidub dubbed catalogues.")
+    from .provider import search as search_provider
+    registry.add_search_provider(
+        id="dubbed", search=search_provider, supports=("query", "year"),
+        year_mode="catalogue", aggregate=True,
+    )

@@ -45,3 +45,8 @@ def register(registry) -> None:
     registry.add_command(name="isaidub", aliases=("english",), help="Search Isaidub catalogues",
                          configure=configure_parser, handler=run,
                          description="Search Isaidub dubbed or English catalogues.")
+    from .provider import search as search_provider
+    registry.add_search_provider(
+        id="isaidub", search=search_provider, supports=("query", "year"),
+        year_mode="catalogue", defaults={"mode": "dubbed"},
+    )
