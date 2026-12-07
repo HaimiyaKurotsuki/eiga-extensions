@@ -406,9 +406,9 @@ class YtsRegressionTests(unittest.IsolatedAsyncioTestCase):
                     request = await yts.run(ctx, ns(["brand", "new", "day"], "2026", play=True))
 
         self.assertEqual("stream", request.kind)
-        self.assertEqual(["Which stream do you want?"],
+        self.assertEqual(["How do you want to play this?"],
                          [call.kwargs["message"] for call in select.call_args_list])
-        self.assertEqual(["Magnet stream", "Web stream"],
+        self.assertEqual(["Play via web stream (browser player)", "Play via magnet/torrent"],
                          [choice.name for choice in select.call_args_list[0].kwargs["choices"]])
 
     async def test_movie_watch_can_keep_the_magnet(self):

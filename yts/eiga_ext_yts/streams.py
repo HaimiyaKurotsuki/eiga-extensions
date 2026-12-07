@@ -80,11 +80,17 @@ def stream_link(candidate: StreamCandidate, page_url: str,
 
 
 async def choose_stream() -> str:
-    return await inquirer.select(
-        message="Which stream do you want?",
-        choices=[Choice(value="magnet", name="Magnet stream"),
-                 Choice(value="web", name="Web stream")],
-    ).execute_async()
+    try:
+        return await inquirer.select(
+            message="How do you want to play this?",
+            choices=[Choice(value="web", name="Play via web stream (browser player)"),
+                     Choice(value="magnet", name="Play via magnet/torrent")],
+            default="web",
+        ).execute_async()
+    except (KeyboardInterrupt, EOFError) as exc:
+        from eiga_cli.api import SelectionCancelled
+
+        raise SelectionCancelled("Playback cancelled.") from exc
 
 
 async def stream_fallback(ctx, soup, page_url: str, packs: list | None = None,
@@ -113,7 +119,16 @@ async def stream_fallback(ctx, soup, page_url: str, packs: list | None = None,
         choices.append(Choice(value="packs", name="Use a season/whole-show pack magnet"))
     choices.append(Choice(value="ads", name="Try other servers (may contain ads)"))
     choices.append(Choice(value="cancel", name="Cancel"))
-    action = await inquirer.select(message="Which option do you want?", choices=choices).execute_async()
+    try:
+        action = await inquirer.select(
+            message="Which option do you want?",
+            choices=choices,
+            default="cancel",
+        ).execute_async()
+    except (KeyboardInterrupt, EOFError) as exc:
+        from eiga_cli.api import SelectionCancelled
+
+        raise SelectionCancelled("Playback cancelled.") from exc
     if action == "packs" and packs:
         return packs
     if action == "ads":

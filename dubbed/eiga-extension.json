@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "dubbed",
   "name": "Dubbed",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": ">=1.1,<2.0",
   "description": "Combined dubbed search across Moviesda and Isaidub.",
   "module": "eiga_ext_dubbed",

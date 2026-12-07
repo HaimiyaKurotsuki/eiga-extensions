@@ -49,5 +49,30 @@ class YtsExtensionTests(unittest.TestCase):
         self.assertEqual(req.kind, "media")
 
 
+    def test_choose_stream_prompt_labels_and_cancel(self):
+        from eiga_cli.api import SelectionCancelled
+        from unittest.mock import MagicMock
+
+        prompt = AsyncMock()
+        prompt.execute_async.return_value = "web"
+        fake = MagicMock(return_value=prompt)
+        with patch("eiga_ext_yts.streams.inquirer.select", fake):
+            choice = run(yts._choose_stream())
+        self.assertEqual(choice, "web")
+        kwargs = fake.call_args.kwargs
+        self.assertEqual(kwargs["default"], "web")
+        names = [c.name for c in kwargs["choices"]]
+        self.assertIn("Play via web stream (browser player)", names)
+        self.assertIn("Play via magnet/torrent", names)
+
+        prompt2 = AsyncMock()
+        prompt2.execute_async.side_effect = KeyboardInterrupt()
+        fake2 = MagicMock(return_value=prompt2)
+        with patch("eiga_ext_yts.streams.inquirer.select", fake2):
+            with self.assertRaises(SelectionCancelled) as ctx:
+                run(yts._choose_stream())
+        self.assertEqual(str(ctx.exception), "Playback cancelled.")
+
+
 if __name__ == "__main__":
     unittest.main()
