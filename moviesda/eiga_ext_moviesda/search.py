@@ -12,6 +12,20 @@ from eiga_cli.utils import normalized, secure_url
 from .settings import catalogue_root, endpoint, settings
 
 
+def _crawl_spec(ctx, junk):
+    """Build a CrawlSpec that works with older and newer core API versions."""
+    from dataclasses import fields
+
+    supported = {f.name for f in fields(CrawlSpec)}
+    config = getattr(ctx, "config", None)
+    kwargs = {"junk_titles": junk}
+    if "match_mode" in supported:
+        kwargs["match_mode"] = getattr(config, "search_match_mode", "smart")
+    if "concurrency" in supported:
+        kwargs["concurrency"] = getattr(config, "search_crawl_concurrency", 4)
+    return CrawlSpec(**kwargs)
+
+
 def validate_search(query: str | None, year: str | None) -> str:
     needle = normalized(query or "")
     if not needle:
@@ -38,7 +52,7 @@ async def list_movies(ctx, query: str | None, year: str | None, latest: bool):
     if start is None:
         raise ScrapeError(root, "invalid catalogue path")
     movies = await collect_catalogue(ctx.http, ctx.scraper, ctx.cache, start, query,
-                                     CrawlSpec(junk_titles=junk, match_mode=getattr(getattr(ctx, 'config', None), 'search_match_mode', 'smart'), concurrency=getattr(getattr(ctx, 'config', None), 'search_crawl_concurrency', 4)), referer=root)
+                                     _crawl_spec(ctx, junk), referer=root)
     return movies, junk, root
 
 
@@ -53,4 +67,4 @@ async def dubbed_movies(ctx, query: str | None, year: str | None):
     if start is None:
         raise ScrapeError(root, "invalid dubbed catalogue path")
     return await collect_catalogue(ctx.http, ctx.scraper, ctx.cache, start, query,
-                                   CrawlSpec(junk_titles=junk, match_mode=getattr(getattr(ctx, 'config', None), 'search_match_mode', 'smart'), concurrency=getattr(getattr(ctx, 'config', None), 'search_crawl_concurrency', 4)), referer=root)
+                                   _crawl_spec(ctx, junk), referer=root)
