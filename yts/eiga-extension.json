@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "yts",
   "name": "YTS",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": ">=1.1,<2.0",
   "description": "YTSRS movies and series magnet/stream resolver.",
   "module": "eiga_ext_yts",

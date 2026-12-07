@@ -16,7 +16,7 @@ This repository contains site-specific extensions that register commands with th
 Install a pinned release for reproducible provider discovery:
 
 ```bash
-eiga-cli extensions install https://github.com/HaimiyaKurotsuki/eiga-extensions.git --ref v0.2.0
+eiga-cli extensions install https://github.com/HaimiyaKurotsuki/eiga-extensions.git --ref v0.3.0
 eiga-cli extensions list
 ```
 
@@ -36,8 +36,8 @@ python main.py yts -s "jjk" --play
 
 ## Global search providers
 
-Version 0.2.0 adds non-interactive search providers for `eiga-cli`'s global
-search (`eiga -s "<query>"` with no command). It requires `eiga-cli` 0.9.0 or
+Version 0.3.0 keeps the v0.2.0 provider surface and adds non-interactive search providers for `eiga-cli`'s global
+search (`eiga -s "<query>"` with no command). It requires `eiga-cli` 0.10.0 or
 newer (API 1.1):
 
 - `yts` — query/year provider with a custom release/stream resolve hook (`year_mode="text"`)
@@ -47,6 +47,10 @@ newer (API 1.1):
   set `extensions.isaidub.mode` to `english` to use the English catalogue
 - `dubbed` — `aggregate=True`, so core skips it during global fan-out to avoid
   duplicate results; the standalone `dubbed` command is unchanged
+
+Global search quality (core 0.10.0): catalogue matching is smart by default,
+catalogue crawling is concurrent, and transient HTTP 429/5xx are retried.
+Set `search.matching="strict"` in core config for legacy substring matching.
 
 Providers return `SearchResult` objects and never prompt. Existing commands keep
 working exactly as before. See `eiga-cli/docs/extension-api.md` for the contract.

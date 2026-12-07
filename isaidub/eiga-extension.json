@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "isaidub",
   "name": "Isaidub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": ">=1.1,<2.0",
   "description": "Isaidub dubbed and English catalogues.",
   "module": "eiga_ext_isaidub",

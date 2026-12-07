@@ -38,7 +38,7 @@ async def list_movies(ctx, query: str | None, year: str | None, latest: bool):
     if start is None:
         raise ScrapeError(root, "invalid catalogue path")
     movies = await collect_catalogue(ctx.http, ctx.scraper, ctx.cache, start, query,
-                                     CrawlSpec(junk_titles=junk), referer=root)
+                                     CrawlSpec(junk_titles=junk, match_mode=getattr(getattr(ctx, 'config', None), 'search_match_mode', 'smart'), concurrency=getattr(getattr(ctx, 'config', None), 'search_crawl_concurrency', 4)), referer=root)
     return movies, junk, root
 
 
@@ -53,4 +53,4 @@ async def dubbed_movies(ctx, query: str | None, year: str | None):
     if start is None:
         raise ScrapeError(root, "invalid dubbed catalogue path")
     return await collect_catalogue(ctx.http, ctx.scraper, ctx.cache, start, query,
-                                   CrawlSpec(junk_titles=junk), referer=root)
+                                   CrawlSpec(junk_titles=junk, match_mode=getattr(getattr(ctx, 'config', None), 'search_match_mode', 'smart'), concurrency=getattr(getattr(ctx, 'config', None), 'search_crawl_concurrency', 4)), referer=root)
