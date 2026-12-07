@@ -42,3 +42,8 @@ def register(registry) -> None:
     registry.add_command(name="moviesda", aliases=("tamil",), help="Search Moviesda Tamil catalogue",
                          configure=configure_parser, handler=run,
                          description="Search and resolve Moviesda Tamil releases.")
+    from .provider import search as search_provider
+    registry.add_search_provider(
+        id="moviesda", search=search_provider, supports=("query", "year"),
+        year_mode="catalogue",
+    )

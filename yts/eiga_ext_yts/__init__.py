@@ -107,3 +107,9 @@ def register(registry) -> None:
     registry.add_command(name="yts", aliases=(), help="Search YTSRS movies and series",
                          configure=configure_parser, handler=run,
                          description="Search YTSRS and resolve magnet or web-stream links.")
+    from .provider import resolve as resolve_provider
+    from .provider import search as search_provider
+    registry.add_search_provider(
+        id="yts", search=search_provider, supports=("query", "year"),
+        year_mode="text", resolve=resolve_provider,
+    )

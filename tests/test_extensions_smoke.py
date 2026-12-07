@@ -18,6 +18,10 @@ class ExtensionSmokeTests(unittest.TestCase):
         self.assertIn("yts", result.registry.commands)
         self.assertEqual(result.registry.aliases.get("tamil"), "moviesda")
         self.assertEqual(result.registry.aliases.get("english"), "isaidub")
+        for ext_id in ["moviesda", "isaidub", "dubbed", "yts"]:
+            self.assertIn(ext_id, result.registry.search_providers)
+        self.assertTrue(result.registry.search_providers["dubbed"].aggregate)
+        self.assertEqual(result.registry.search_providers["yts"].year_mode, "text")
 
 
 if __name__ == "__main__":

@@ -2,14 +2,16 @@
   "schema_version": 1,
   "id": "moviesda",
   "name": "Moviesda",
-  "version": "0.1.0",
-  "api": ">=1.0,<2.0",
+  "version": "0.2.0",
+  "api": ">=1.1,<2.0",
   "description": "Tamil catalogue and latest releases from Moviesda.",
   "module": "eiga_ext_moviesda",
   "entrypoint": "register",
   "requires": [],
   "defaults": {
-    "domains": {"site": "https://moviesda36.com"},
+    "domains": {
+      "site": "https://moviesda36.com"
+    },
     "endpoints": {
       "home": "/home.html",
       "atoz": "/tamil-atoz-movies/",
