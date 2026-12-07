@@ -37,7 +37,8 @@ python main.py yts -s "jjk" --play
 ## Global search providers
 
 Version 0.2.0 adds non-interactive search providers for `eiga-cli`'s global
-search (`eiga -s "<query>"` with no command):
+search (`eiga -s "<query>"` with no command). It requires `eiga-cli` 0.9.0 or
+newer (API 1.1):
 
 - `yts` — query/year provider with a custom release/stream resolve hook (`year_mode="text"`)
 - `moviesda` — catalogue provider (`year_mode="catalogue"`); numeric/Tamil-first
