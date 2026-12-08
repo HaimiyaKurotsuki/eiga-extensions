@@ -8,7 +8,7 @@ from urllib.parse import quote_plus
 
 def settings(ctx):
     s = ctx.settings
-    domain = ((s.get("domains") or {}).get("site")) or "https://en.ytsrs.bz"
+    domain = ((s.get("domains") or {}).get("site")) or "https://1moreseed.org"
     endpoints = s.get("endpoints") or {}
     search = endpoints.get("search", "/search?q={query}")
     if not isinstance(search, str) or not search.startswith("/"):

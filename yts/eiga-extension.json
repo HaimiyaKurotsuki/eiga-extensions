@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "yts",
   "name": "YTS",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "api": ">=1.1,<2.0",
   "description": "YTSRS movies and series magnet/stream resolver.",
   "module": "eiga_ext_yts",
@@ -10,7 +10,7 @@
   "requires": [],
   "defaults": {
     "domains": {
-      "site": "https://en.ytsrs.bz"
+      "site": "https://1moreseed.org"
     },
     "endpoints": {
       "search": "/search?q={query}"

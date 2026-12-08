@@ -14,17 +14,17 @@ import eiga_ext_yts as yts
 from eiga_cli.api.errors import NoResultsError
 
 
-DOMAIN = "https://en.ytsrs.bz"
+DOMAIN = "https://1moreseed.org"
 
 
 SEARCH_HTML = """
 <div class="card group" data-kind="series">
   <a class="block" title="JUJUTSU KAISEN (2020) · TV series"
-     href="https://en.ytsrs.bz/series/jujutsu-kaisen-2020"></a>
+     href="https://1moreseed.org/series/jujutsu-kaisen-2020"></a>
 </div>
 <div class="card group" data-kind="movies">
   <a class="block" title="Brand New Day (2026) · Movie"
-     href="https://en.ytsrs.bz/movies/brand-new-day-2026"></a>
+     href="https://1moreseed.org/movies/brand-new-day-2026"></a>
 </div>
 """
 
@@ -85,9 +85,9 @@ SERIES_HTML = f"""
   sid: 1031, ss: 1, cs: 1, ce: 1,
   {alpine('seasons', [[1, 'Season 1 · 2 ep']])},
   {alpine('eps', [{'e': 1, 'n': 'Pilot', 'a': True, 'f': False,
-                   'u': 'https://en.ytsrs.bz/episodes/jjk-season-1-episode-1'},
+                   'u': 'https://1moreseed.org/episodes/jjk-season-1-episode-1'},
                   {'e': 2, 'n': 'Second', 'a': True, 'f': True,
-                   'u': 'https://en.ytsrs.bz/episodes/jjk-season-1-episode-2'}])}
+                   'u': 'https://1moreseed.org/episodes/jjk-season-1-episode-2'}])}
 }}"></div>
 <section id="episodes">
   <div id="season-pack-files-1" class="fold">{TORRENT_ROW}</div>
@@ -96,7 +96,7 @@ SERIES_HTML = f"""
 
 SERVERS = [
     {"n": "LightServ", "st": "ok", "ads": False,
-     "t": "https://en.ytsrs.bz/lightserv/tv/95479/{season}/{episode}"},
+     "t": "https://1moreseed.org/lightserv/tv/95479/{season}/{episode}"},
     {"n": "VidSrc VIP", "st": "ok", "ads": False,
      "t": "https://embed.vidsrc.si/embed/tv/95479/{season}/{episode}?autoplay=1&ds_lang=en"},
 ]
@@ -104,7 +104,7 @@ SERVER_JS = "srvMixin(JSON.parse('" + alpine_json_literal(SERVERS) + "'))"
 
 MOVIE_SERVERS = [
     {"n": "LightServ", "st": "ok", "ads": False,
-     "t": "https://en.ytsrs.bz/lightserv/movie/1458300"},
+     "t": "https://1moreseed.org/lightserv/movie/1458300"},
     {"n": "VidSrc VIP", "st": "ok", "ads": False,
      "t": "https://embed.vidsrc.si/embed/movie/1458300?autoplay=1&ds_lang=en"},
 ]
@@ -161,7 +161,7 @@ EPISODE_WITH_FILE_HTML = f"""
 
 DEAD_SERVERS = [
     {"n": "LightServ", "st": "ok", "ads": False,
-     "t": "https://en.ytsrs.bz/lightserv/tv/95479/{season}/{episode}"},
+     "t": "https://1moreseed.org/lightserv/tv/95479/{season}/{episode}"},
     {"n": "VidSrc VIP", "st": "ok", "ads": False,
      "t": "https://embed.vidsrc.si/embed/tv/95479/{season}/{episode}?autoplay=1&ds_lang=en"},
     {"n": "111movies", "st": "ok", "ads": True,
@@ -181,7 +181,7 @@ SERIES_UNAVAILABLE_HTML = f"""
   sid: 1031, ss: 1, cs: 1, ce: 1,
   {alpine('seasons', [[1, 'Season 1 · 1 ep']])},
   {alpine('eps', [{'e': 1, 'n': 'Unavailable', 'a': False, 'f': False,
-                   'u': 'https://en.ytsrs.bz/episodes/jjk-season-1-episode-1'}])}
+                   'u': 'https://1moreseed.org/episodes/jjk-season-1-episode-1'}])}
 }}"></div>
 <section id="episodes">
   <div id="season-pack-files-1" class="fold">{TORRENT_ROW}</div>
@@ -256,8 +256,8 @@ class YtsRegressionTests(unittest.IsolatedAsyncioTestCase):
                 with patch.object(yts, "choose_link", choose):
                     await yts.run(ctx, ns(["brand", "new", "day"], "2026"))
 
-        self.assertEqual("https://en.ytsrs.bz/search?q=jjk+2020", urls[0])
-        self.assertEqual("https://en.ytsrs.bz/search?q=brand+new+day+2026", urls[2])
+        self.assertEqual("https://1moreseed.org/search?q=jjk+2020", urls[0])
+        self.assertEqual("https://1moreseed.org/search?q=brand+new+day+2026", urls[2])
         search_choices = call_with_message(choose, "Select a movie or series").args[1]
         self.assertEqual(2, len(search_choices))
 
@@ -288,7 +288,7 @@ class YtsRegressionTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(request.url.startswith("magnet:"))
         self.assertEqual("Brand New Day (2026) · Movie", request.title)
-        self.assertEqual("https://en.ytsrs.bz/movies/brand-new-day-2026", request.referer)
+        self.assertEqual("https://1moreseed.org/movies/brand-new-day-2026", request.referer)
         self.assertEqual("media", request.kind)
         select.assert_not_called()
 
