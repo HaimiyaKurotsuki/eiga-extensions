@@ -11,6 +11,13 @@ from eiga_cli.api.errors import NoResultsError
 from .models import TaggedLink
 from .search import collect, validate_search as _validate_search
 
+# Source-specific selectors kept in the extension (core stays source-neutral).
+CHOICE_SELECTORS = ChoiceSelectors(
+    downloads=".dlink a[href], a.coral[href]",
+    entries=".f a[href], .folder a[href]",
+    watch_title_pattern=r"watch|play online",
+)
+
 
 async def run(ctx, args) -> MediaRequest:
     query = " ".join(args.search) if args.search else None
@@ -25,8 +32,7 @@ async def run(ctx, args) -> MediaRequest:
         raise NoResultsError("No dubbed movies found. Try another title, year or source.")
     labels = [f"[{m.source}] {m.title}" for m in movies]
     chosen = await choose_link("Select a movie (type to filter):", movies, labels=labels)
-    # Use generic resolver; selectors are default.
-    spec = ResolveSpec(choice_selectors=ChoiceSelectors())
+    spec = ResolveSpec(choice_selectors=CHOICE_SELECTORS)
     media = await resolve_chain(ctx.http, ctx.scraper, ctx.cache, chosen, spec)
     return MediaRequest(url=media.url, title=chosen.title, referer=media.referer, kind="media")
 

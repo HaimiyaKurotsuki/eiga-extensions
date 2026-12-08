@@ -47,7 +47,7 @@ class ProviderRegistrationTests(unittest.TestCase):
         kwargs = registry.add_search_provider.call_args.kwargs
         self.assertEqual(kwargs["id"], "moviesda")
         self.assertEqual(kwargs["year_mode"], "catalogue")
-        self.assertIsNone(kwargs.get("resolve"))
+        self.assertTrue(callable(kwargs.get("resolve")))
 
     def test_isaidub_declares_dubbed_default(self):
         registry = registry_mock()
@@ -55,6 +55,7 @@ class ProviderRegistrationTests(unittest.TestCase):
         kwargs = registry.add_search_provider.call_args.kwargs
         self.assertEqual(kwargs["id"], "isaidub")
         self.assertEqual(kwargs["defaults"], {"mode": "dubbed"})
+        self.assertTrue(callable(kwargs.get("resolve")))
 
     def test_dubbed_is_aggregate(self):
         registry = registry_mock()

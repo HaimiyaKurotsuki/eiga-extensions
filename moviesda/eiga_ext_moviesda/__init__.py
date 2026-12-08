@@ -8,7 +8,7 @@ from eiga_cli.api import (ChoiceSelectors, MediaRequest, ResolveSpec,
                           add_search_args, choose_link, resolve_chain)
 from eiga_cli.api.errors import NoResultsError
 
-from .search import dubbed_movies as _dubbed_movies
+from .search import CHOICE_SELECTORS, dubbed_movies as _dubbed_movies
 from .search import list_movies as _list_movies
 from .search import validate_search as _validate_search
 from .settings import catalogue_root as _catalogue_root
@@ -22,7 +22,13 @@ async def run(ctx, args) -> MediaRequest:
     if not movies:
         raise NoResultsError("No movies found. Try another title, year or source.")
     chosen = await choose_link("Select a movie (type to filter):", movies)
-    spec = ResolveSpec(choice_selectors=ChoiceSelectors(junk_titles=junk))
+    spec = ResolveSpec(choice_selectors=ChoiceSelectors(
+        downloads=CHOICE_SELECTORS.downloads,
+        entries=CHOICE_SELECTORS.entries,
+        generic_links=CHOICE_SELECTORS.generic_links,
+        junk_titles=junk,
+        watch_title_pattern=CHOICE_SELECTORS.watch_title_pattern,
+    ))
     media = await resolve_chain(ctx.http, ctx.scraper, ctx.cache, chosen, spec)
     return MediaRequest(url=media.url, title=chosen.title, referer=media.referer, kind="media")
 
@@ -42,8 +48,9 @@ def register(registry) -> None:
     registry.add_command(name="moviesda", aliases=("tamil",), help="Search Moviesda Tamil catalogue",
                          configure=configure_parser, handler=run,
                          description="Search and resolve Moviesda Tamil releases.")
+    from .provider import resolve as resolve_provider
     from .provider import search as search_provider
     registry.add_search_provider(
         id="moviesda", search=search_provider, supports=("query", "year"),
-        year_mode="catalogue",
+        year_mode="catalogue", resolve=resolve_provider,
     )

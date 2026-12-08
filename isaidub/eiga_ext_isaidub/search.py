@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import re
 
-from eiga_cli.api import CrawlSpec, collect_catalogue
+from eiga_cli.api import ChoiceSelectors, CrawlSpec, collect_catalogue
 from eiga_cli.api.errors import ScrapeError
 from eiga_cli.utils import normalized, secure_url
 
 from .settings import catalogue_root, endpoint, settings
+
+# Source-specific selectors kept in the extension (core stays source-neutral).
+ENTRY_SELECTOR = ".f a[href], .folder a[href]"
+PAGINATION_SELECTOR = ".pagination a[href], .pagecontent a[href], a[rel=next]"
+CHOICE_SELECTORS = ChoiceSelectors(
+    downloads=".dlink a[href], a.coral[href]",
+    entries=ENTRY_SELECTOR,
+    watch_title_pattern=r"watch|play online",
+)
 
 
 def _crawl_spec(ctx, junk):
@@ -17,12 +26,16 @@ def _crawl_spec(ctx, junk):
 
     supported = {f.name for f in fields(CrawlSpec)}
     config = getattr(ctx, "config", None)
-    kwargs = {"junk_titles": junk}
+    kwargs = {
+        "junk_titles": junk,
+        "entry_selector": ENTRY_SELECTOR,
+        "pagination_selector": PAGINATION_SELECTOR,
+    }
     if "match_mode" in supported:
         kwargs["match_mode"] = getattr(config, "search_match_mode", "smart")
     if "concurrency" in supported:
         kwargs["concurrency"] = getattr(config, "search_crawl_concurrency", 4)
-    return CrawlSpec(**kwargs)
+    return CrawlSpec(**{k: v for k, v in kwargs.items() if k in supported})
 
 
 def validate_search(query: str | None, year: str | None) -> str:
