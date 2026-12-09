@@ -151,10 +151,21 @@ def query_variants(query: str) -> list[str]:
     return [" ".join(parts) for parts in sorted(variants)]
 
 
+# A promo keeps the language word but is not the series a language search is
+# looking for, and its shorter title otherwise scores above a real dub.
+PROMO_WORDS = frozenset({
+    "pv", "trailer", "teaser", "promo", "preview", "recap",
+})
+
+
+def _is_promo(title: str) -> bool:
+    return any(word in PROMO_WORDS for word in re.findall(r"[a-z]+", title.casefold()))
+
+
 def rank_playlists(playlists: list[Playlist], query: str) -> list[Playlist]:
     """Keep playlists whose title matches the query, best match first."""
     variants = query_variants(query)
-    scored: list[tuple[tuple[int, float], int, Playlist]] = []
+    scored: list[tuple[tuple[int, bool, float], int, Playlist]] = []
     for order, item in enumerate(playlists):
         best: tuple[int, float] | None = None
         for variant in variants:
@@ -162,8 +173,8 @@ def rank_playlists(playlists: list[Playlist], query: str) -> list[Playlist]:
             if score is not None and (best is None or score > best):
                 best = score
         if best is not None:
-            scored.append((best, order, item))
-    scored.sort(key=lambda entry: (-entry[0][0], -entry[0][1], entry[1]))
+            scored.append(((best[0], _is_promo(item.title), best[1]), order, item))
+    scored.sort(key=lambda entry: (-entry[0][0], entry[0][1], -entry[0][2], entry[1]))
     return [item for _, _, item in scored]
 
 

@@ -200,6 +200,16 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(
             [p.playlist_id for p in rank_playlists(catalogue, "blue lock")], ["PLB"])
 
+    def test_trailer_playlists_rank_below_the_series(self):
+        catalogue = [
+            Playlist("⟪HINDI PV Reveal⟫", playlist_url("PLPV"),
+                     "ref", "Ani-One India", "PLPV"),
+            Playlist("⟪HINDI DUB⟫ ⟪BLUE LOCK⟫", playlist_url("PLD"),
+                     "ref", "Ani-One India", "PLD"),
+        ]
+        ranked = rank_playlists(catalogue, "hindi")
+        self.assertEqual([p.playlist_id for p in ranked], ["PLD", "PLPV"])
+
     def test_abbreviated_dub_matches_the_spelled_language(self):
         catalogue = [
             Playlist("[EN Sub] Classroom of the Elite | Muse IN",
