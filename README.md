@@ -13,6 +13,11 @@ This repository contains site-specific extensions that register commands with th
 
 ## Use with eiga-cli
 
+Playback (`--play`) needs the optional player runtime in `eiga-cli`; install the
+core with the `player` extra (`pip install "eiga-cli[player]"` or
+`uv sync --extra player` in a checkout). Search, resolve, and download work
+without it.
+
 Install a pinned release for reproducible provider discovery:
 
 ```bash
