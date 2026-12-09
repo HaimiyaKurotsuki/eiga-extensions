@@ -10,7 +10,7 @@ This repository contains site-specific extensions that register commands with th
 - `isaidub` (`isaidub` / alias `english`) — Isaidub dubbed/English catalogues
 - `dubbed` (`dubbed`) — combined dubbed search (depends on `moviesda` + `isaidub`)
 - `yts` (`yts`) — YTSRS search and magnet/web-stream resolution
-- `anime` (`anime` / alias `ani`) — YouTube-channel anime (Muse India, Ani-One India) via `yt-dlp`; a playlist is a series, a video is an episode
+- `anime` (`anime` / alias `ani`) — YouTube-channel anime (Muse India, Ani-One India, It's Anime) via `yt-dlp`; a playlist is a series, a video is an episode
 
 ## Use with eiga-cli
 

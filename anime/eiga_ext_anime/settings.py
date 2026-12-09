@@ -14,6 +14,7 @@ CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
 DEFAULT_CHANNELS: tuple[tuple[str, str], ...] = (
     ("UCYYhAzgWuxPauRXdPpLAX3Q", "Muse India"),
     ("UC67pLBZ_z4Gd46t6mW7uHjA", "Ani-One India"),
+    ("UCsj_CYajUSQ2ca8bYCMan9g", "It's Anime powered by REMOW"),
 )
 
 

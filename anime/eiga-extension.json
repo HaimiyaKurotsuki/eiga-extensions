@@ -4,7 +4,7 @@
   "name": "Anime (YouTube)",
   "version": "0.1.0",
   "api": ">=1.1,<2.0",
-  "description": "Anime series and episodes from YouTube channels (Muse India, Ani-One India) via yt-dlp.",
+  "description": "Anime series and episodes from YouTube channels (Muse India, Ani-One India, It's Anime) via yt-dlp.",
   "module": "eiga_ext_anime",
   "entrypoint": "register",
   "requires": [],
@@ -17,6 +17,10 @@
       {
         "id": "UC67pLBZ_z4Gd46t6mW7uHjA",
         "name": "Ani-One India"
+      },
+      {
+        "id": "UCsj_CYajUSQ2ca8bYCMan9g",
+        "name": "It's Anime powered by REMOW"
       }
     ],
     "search_end": 50,

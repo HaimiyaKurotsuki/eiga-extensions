@@ -33,6 +33,7 @@ from eiga_ext_anime.ytdlp import (YtDlpError, YtDlpMissing, _reason,
 
 MUSE = Channel("UCYYhAzgWuxPauRXdPpLAX3Q", "Muse India")
 ANIONE = Channel("UC67pLBZ_z4Gd46t6mW7uHjA", "Ani-One India")
+REMOW = Channel("UCsj_CYajUSQ2ca8bYCMan9g", "It's Anime powered by REMOW")
 
 
 def run(coro):
@@ -51,10 +52,11 @@ def settings_for(**overrides):
 
 
 class SettingsTests(unittest.TestCase):
-    def test_defaults_have_both_channels(self):
+    def test_defaults_have_all_channels(self):
         config = settings(context())
         self.assertEqual([c.id for c in config.channels],
-                         ["UCYYhAzgWuxPauRXdPpLAX3Q", "UC67pLBZ_z4Gd46t6mW7uHjA"])
+                         ["UCYYhAzgWuxPauRXdPpLAX3Q", "UC67pLBZ_z4Gd46t6mW7uHjA",
+                          "UCsj_CYajUSQ2ca8bYCMan9g"])
         self.assertEqual(config.search_end, 50)
 
     def test_bad_channel_entries_are_dropped(self):
