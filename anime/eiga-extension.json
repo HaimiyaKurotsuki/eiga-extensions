@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "anime",
+  "name": "Anime (YouTube)",
+  "version": "0.1.0",
+  "api": ">=1.1,<2.0",
+  "description": "Anime series and episodes from YouTube channels (Muse India, Ani-One India) via yt-dlp.",
+  "module": "eiga_ext_anime",
+  "entrypoint": "register",
+  "requires": [],
+  "defaults": {
+    "channels": [
+      {
+        "id": "UCYYhAzgWuxPauRXdPpLAX3Q",
+        "name": "Muse India"
+      },
+      {
+        "id": "UC67pLBZ_z4Gd46t6mW7uHjA",
+        "name": "Ani-One India"
+      }
+    ],
+    "search_end": 50,
+    "search_timeout": 15,
+    "command_timeout": 45,
+    "episode_timeout": 60,
+    "episode_limit": 5000,
+    "cookies_from_browser": null,
+    "yt_dlp": null
+  }
+}

@@ -6,12 +6,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-for directory in [ROOT / "moviesda", ROOT / "isaidub", ROOT / "dubbed", ROOT / "yts"]:
+for directory in [ROOT / "moviesda", ROOT / "isaidub", ROOT / "dubbed", ROOT / "yts",
+                  ROOT / "anime"]:
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
 
 from eiga_cli.api import Link, MediaRequest, SearchResult
 
+import eiga_ext_anime as anime
 import eiga_ext_dubbed as dubbed
 import eiga_ext_isaidub as isaidub
 import eiga_ext_moviesda as moviesda
@@ -63,6 +65,18 @@ class ProviderRegistrationTests(unittest.TestCase):
         kwargs = registry.add_search_provider.call_args.kwargs
         self.assertEqual(kwargs["id"], "dubbed")
         self.assertTrue(kwargs["aggregate"])
+
+    def test_anime_registers_search_and_resolve(self):
+        registry = registry_mock()
+        anime.register(registry)
+        kwargs = registry.add_search_provider.call_args.kwargs
+        self.assertEqual(kwargs["id"], "anime")
+        self.assertEqual(kwargs["supports"], ("query", "year"))
+        self.assertEqual(kwargs["year_mode"], "text")
+        self.assertTrue(callable(kwargs["resolve"]))
+        command = registry.add_command.call_args.kwargs
+        self.assertEqual(command["name"], "anime")
+        self.assertEqual(command["aliases"], ("ani",))
 
 
 class YtsProviderTests(unittest.TestCase):

@@ -11,7 +11,8 @@ import httpx
 from rich.console import Console
 
 ROOT = Path(__file__).resolve().parents[1]
-for _directory in (ROOT / "moviesda", ROOT / "isaidub", ROOT / "dubbed", ROOT / "yts"):
+for _directory in (ROOT / "moviesda", ROOT / "isaidub", ROOT / "dubbed",
+                   ROOT / "yts", ROOT / "anime"):
     if str(_directory) not in sys.path:
         sys.path.insert(0, str(_directory))
 

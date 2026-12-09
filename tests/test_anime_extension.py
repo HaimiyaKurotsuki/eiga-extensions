@@ -1,0 +1,294 @@
+"""Offline tests for the Anime (YouTube) extension.
+
+Nothing here runs ``yt-dlp``: the subprocess helper is mocked, so CI never
+needs the downloader installed.
+"""
+
+import argparse
+import asyncio
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+for directory in [ROOT / "moviesda", ROOT / "isaidub", ROOT / "dubbed",
+                  ROOT / "yts", ROOT / "anime"]:
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
+
+from eiga_cli.api import MediaRequest, SearchResult
+
+import eiga_ext_anime as anime
+from eiga_ext_anime.models import Episode, Playlist
+from eiga_ext_anime.provider import episode_labels, media_title
+from eiga_ext_anime.search import (episode_from_line, playlist_episodes,
+                                   playlist_from_line, search_all,
+                                   search_channel)
+from eiga_ext_anime.settings import (AnimeSettings, Channel, _channels,
+                                     channel_search_url, playlist_url,
+                                     settings, validate_query)
+from eiga_ext_anime.ytdlp import (YtDlpError, YtDlpMissing, _reason,
+                                  command_prefix, list_lines)
+
+MUSE = Channel("UCYYhAzgWuxPauRXdPpLAX3Q", "Muse India")
+ANIONE = Channel("UC67pLBZ_z4Gd46t6mW7uHjA", "Ani-One India")
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def context(**overrides):
+    ctx = Mock()
+    ctx.settings = dict(overrides)
+    ctx.console = Mock()
+    return ctx
+
+
+def settings_for(**overrides):
+    return AnimeSettings(channels=(MUSE, ANIONE), **overrides)
+
+
+class SettingsTests(unittest.TestCase):
+    def test_defaults_have_both_channels(self):
+        config = settings(context())
+        self.assertEqual([c.id for c in config.channels],
+                         ["UCYYhAzgWuxPauRXdPpLAX3Q", "UC67pLBZ_z4Gd46t6mW7uHjA"])
+        self.assertEqual(config.search_end, 50)
+
+    def test_bad_channel_entries_are_dropped(self):
+        channels = _channels([
+            "not-a-channel-id",
+            {"id": "UCYYhAzgWuxPauRXdPpLAX3Q", "name": "Muse India"},
+            {"id": "UCYYhAzgWuxPauRXdPpLAX3Q", "name": "Duplicate"},
+            {"channel_id": "UC67pLBZ_z4Gd46t6mW7uHjA"},
+        ])
+        self.assertEqual(len(channels), 2)
+        self.assertEqual(channels[0].name, "Muse India")
+        self.assertEqual(channels[1].name, "UC67pLBZ_z4Gd46t6mW7uHjA")
+
+    def test_numbers_are_clamped(self):
+        config = settings(context(search_end=10_000, search_timeout=999,
+                                  episode_limit=0, command_timeout=-5))
+        self.assertEqual(config.search_end, 200)
+        self.assertEqual(config.search_timeout, 18.0)
+        self.assertEqual(config.episode_limit, 1)
+        self.assertEqual(config.command_timeout, 1.0)
+
+    def test_query_validation(self):
+        self.assertEqual(validate_query("  blue   lock ", "2022"), "blue lock 2022")
+        from eiga_cli.api.errors import NoResultsError
+        with self.assertRaises(NoResultsError):
+            validate_query("   ")
+
+    def test_url_builders(self):
+        self.assertEqual(
+            channel_search_url(MUSE.id, "blue lock"),
+            "https://www.youtube.com/channel/UCYYhAzgWuxPauRXdPpLAX3Q"
+            "/search?query=blue+lock",
+        )
+        self.assertEqual(playlist_url("PLx"), "https://www.youtube.com/playlist?list=PLx")
+
+
+class LineParsingTests(unittest.TestCase):
+    def test_playlist_line_keeps_playlists_only(self):
+        reference = "https://www.youtube.com/channel/x/search"
+        playlist = playlist_from_line(
+            "Blue Lock\thttps://www.youtube.com/playlist?list=PL0123456789",
+            MUSE, reference)
+        self.assertIsNotNone(playlist)
+        self.assertEqual(playlist.title, "Blue Lock")
+        self.assertEqual(playlist.playlist_id, "PL0123456789")
+        self.assertEqual(playlist.channel, "Muse India")
+        self.assertEqual(playlist.url, "https://www.youtube.com/playlist?list=PL0123456789")
+        self.assertIsNone(playlist_from_line(
+            "Episode 1\thttps://www.youtube.com/watch?v=u2DagDGS1uQ", MUSE, reference))
+        self.assertIsNone(playlist_from_line("no tab here", MUSE, reference))
+
+    def test_episode_line_parses_index_and_id(self):
+        episode = episode_from_line(
+            "2\t_0L18IQUMBg\tAo Haru Ride | Episode 2", "ref")
+        self.assertIsNotNone(episode)
+        self.assertEqual(episode.index, 2)
+        self.assertEqual(episode.video_id, "_0L18IQUMBg")
+        self.assertEqual(episode.title, "Ao Haru Ride | Episode 2")
+        self.assertEqual(episode.url, "https://www.youtube.com/watch?v=_0L18IQUMBg")
+
+    def test_tabs_inside_a_title_stay_on_one_line(self):
+        episode = episode_from_line("2\t_0L18IQUMBg\tPart One\tPart Two", "ref")
+        self.assertEqual(episode.title, "Part One Part Two")
+
+    def test_unavailable_and_malformed_episodes_are_skipped(self):
+        self.assertIsNone(episode_from_line("1\tbad\tTitle", "ref"))
+        self.assertIsNone(episode_from_line("3\tWdwoYpZdstk\t[Private video]", "ref"))
+        self.assertIsNone(episode_from_line("no tab", "ref"))
+
+    def test_untitled_episode_gets_positional_label(self):
+        episode = episode_from_line("7\tWdwoYpZdstk\t", "ref")
+        self.assertEqual(episode.title, "Episode 7")
+
+
+class SearchTests(unittest.TestCase):
+    def test_channel_search_filters_and_dedupes(self):
+        lines = [
+            "Blue Lock\thttps://www.youtube.com/playlist?list=PL0123456789",
+            "Blue Lock again\thttps://www.youtube.com/playlist?list=PL0123456789",
+            "Episode 1\thttps://www.youtube.com/watch?v=u2DagDGS1uQ",
+        ]
+        with patch("eiga_ext_anime.search.list_lines", AsyncMock(return_value=lines)):
+            found = run(search_channel(MUSE, "blue lock", settings_for()))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].playlist_id, "PL0123456789")
+
+    def test_search_all_survives_one_failing_channel(self):
+        async def fake(channel, query, config, *, timeout=None):
+            if channel.id == ANIONE.id:
+                raise YtDlpError("yt-dlp timed out after 15s")
+            return [Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")]
+
+        with patch("eiga_ext_anime.search.search_channel", side_effect=fake):
+            playlists, errors = run(search_all(context(), "blue lock"))
+        self.assertEqual(len(playlists), 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Ani-One India", errors[0])
+
+    def test_search_all_merges_and_dedupes_playlists(self):
+        shared = Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")
+        other = Playlist("Blue Lock S2", playlist_url("PL2"), "ref", "Ani-One India", "PL2")
+
+        async def fake(channel, query, config, *, timeout=None):
+            return [shared] if channel.id == MUSE.id else [shared, other]
+
+        with patch("eiga_ext_anime.search.search_channel", side_effect=fake):
+            playlists, errors = run(search_all(context(), "blue lock"))
+        self.assertEqual([p.playlist_id for p in playlists], ["PL1", "PL2"])
+        self.assertEqual(errors, [])
+
+    def test_playlist_episodes_skips_unavailable(self):
+        lines = [
+            "1\tWdwoYpZdstk\tEpisode 1",
+            "2\t_0L18IQUMBg\tEpisode 2",
+            "2\t_0L18IQUMBg\tDuplicate",
+            "4\tJOxMtsyaqdw\t[Deleted video]",
+        ]
+        with patch("eiga_ext_anime.search.list_lines", AsyncMock(return_value=lines)):
+            episodes = run(playlist_episodes(playlist_url("PL1"), settings_for()))
+        self.assertEqual([e.index for e in episodes], [1, 2])
+
+
+class ProviderTests(unittest.TestCase):
+    def test_search_maps_results_and_preserves_channel(self):
+        playlists = [Playlist("Blue Lock", playlist_url("PL1"),
+                              "https://example/search", "Ani-One India", "PL1")]
+        with patch("eiga_ext_anime.provider.search_all",
+                   AsyncMock(return_value=(playlists, []))):
+            results = run(anime.provider.search(context(), "blue lock", None))
+        self.assertEqual(len(results), 1)
+        self.assertIsInstance(results[0], SearchResult)
+        self.assertEqual(results[0].source, "Ani-One India")
+        self.assertEqual(results[0].url, playlist_url("PL1"))
+
+    def test_search_raises_only_when_a_channel_failed(self):
+        with patch("eiga_ext_anime.provider.search_all",
+                   AsyncMock(return_value=([], ["Muse India: boom"]))):
+            with self.assertRaises(Exception) as caught:
+                run(anime.provider.search(context(), "blue lock", None))
+        self.assertIn("Muse India", str(caught.exception))
+
+    def test_resolve_takes_first_episode_without_tty(self):
+        episode = Episode("Episode 01", "https://www.youtube.com/watch?v=WdwoYpZdstk",
+                          "ref", 1, "WdwoYpZdstk")
+        result = SearchResult("Attack on Titan", playlist_url("PL1"), "Muse India", "ref")
+        with patch("eiga_ext_anime.provider.playlist_episodes",
+                   AsyncMock(return_value=[episode])), \
+             patch("eiga_ext_anime.provider.sys.stdin") as stdin:
+            stdin.isatty.return_value = False
+            request = run(anime.provider.resolve(context(), result))
+        self.assertIsInstance(request, MediaRequest)
+        self.assertEqual(request.url, episode.url)
+        self.assertEqual(request.kind, "media")
+        self.assertEqual(request.title, "Attack on Titan - Episode 01")
+
+    def test_media_title_keeps_series_when_episode_lacks_it(self):
+        episode = Episode("Episode 04", "url", "ref", 4, "id")
+        self.assertEqual(media_title("Blue Lock", episode), "Blue Lock - Episode 04")
+        self.assertEqual(media_title("Blue Lock", Episode("Blue Lock Episode 4", "", "", 4, "id")),
+                         "Blue Lock Episode 4")
+        self.assertEqual(media_title("", episode), "Episode 04")
+
+    def test_episode_labels_use_real_or_positional_index(self):
+        labels = episode_labels([
+            Episode("One", "u", "r", 0, "a"),
+            Episode("Two", "u", "r", 9, "b"),
+        ])
+        self.assertEqual(labels, ["01. One", "09. Two"])
+
+
+class YtDlpHelperTests(unittest.TestCase):
+    def test_explicit_binary_wins(self):
+        self.assertEqual(command_prefix("/opt/yt-dlp"), ["/opt/yt-dlp"])
+
+    def test_missing_binary_is_a_clear_error(self):
+        with patch("eiga_ext_anime.ytdlp.shutil.which", return_value=None), \
+             patch("eiga_ext_anime.ytdlp._module_available", return_value=False), \
+             patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(YtDlpMissing) as caught:
+                command_prefix()
+        self.assertIn("pip install yt-dlp", str(caught.exception))
+
+    def test_error_reason_prefers_stderr(self):
+        self.assertEqual(_reason("ERROR: Video unavailable\nmore", ""),
+                         "Video unavailable")
+        self.assertEqual(_reason("", "first line"), "first line")
+        self.assertEqual(_reason("", ""), "no output")
+
+    def test_list_lines_returns_stdout(self):
+        lines = run(list_lines(["-c", "printf 'a\\nb\\n'"], timeout=5,
+                               prefix="/bin/sh"))
+        self.assertEqual(lines, ["a", "b"])
+
+    def test_list_lines_reports_failure(self):
+        with self.assertRaises(YtDlpError) as caught:
+            run(list_lines(["-c", "echo 'ERROR: boom' >&2; exit 2"],
+                           timeout=5, prefix="/bin/sh"))
+        self.assertIn("boom", str(caught.exception))
+
+
+class CommandTests(unittest.TestCase):
+    def test_register_declares_command_alias_and_provider(self):
+        registry = Mock()
+        registry.add_command = Mock()
+        registry.add_search_provider = Mock()
+        anime.register(registry)
+
+        command = registry.add_command.call_args.kwargs
+        self.assertEqual(command["name"], "anime")
+        self.assertEqual(command["aliases"], ("ani",))
+
+        provider = registry.add_search_provider.call_args.kwargs
+        self.assertEqual(provider["id"], "anime")
+        self.assertEqual(provider["supports"], ("query", "year"))
+        self.assertEqual(provider["year_mode"], "text")
+        self.assertTrue(callable(provider["resolve"]))
+
+    def test_run_warns_about_skipped_channel_and_picks_first(self):
+        playlist = Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")
+        episode = Episode("Episode 01", "https://www.youtube.com/watch?v=WdwoYpZdstk",
+                          "ref", 1, "WdwoYpZdstk")
+        ctx = context()
+        args = argparse.Namespace(search=["blue", "lock"], year=None)
+        with patch("eiga_ext_anime.search_all",
+                   AsyncMock(return_value=([playlist], ["Ani-One India: timed out"]))), \
+             patch("eiga_ext_anime.playlist_episodes", AsyncMock(return_value=[episode])), \
+             patch("eiga_ext_anime.sys.stdin") as stdin:
+            stdin.isatty.return_value = False
+            request = run(anime.run(ctx, args))
+        self.assertEqual(request.url, episode.url)
+        self.assertEqual(request.title, "Blue Lock - Episode 01")
+        ctx.console.print.assert_called_once()
+        self.assertIn("Ani-One India", ctx.console.print.call_args.args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

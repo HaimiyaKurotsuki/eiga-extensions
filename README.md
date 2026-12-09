@@ -10,6 +10,7 @@ This repository contains site-specific extensions that register commands with th
 - `isaidub` (`isaidub` / alias `english`) — Isaidub dubbed/English catalogues
 - `dubbed` (`dubbed`) — combined dubbed search (depends on `moviesda` + `isaidub`)
 - `yts` (`yts`) — YTSRS search and magnet/web-stream resolution
+- `anime` (`anime` / alias `ani`) — YouTube-channel anime (Muse India, Ani-One India) via `yt-dlp`; a playlist is a series, a video is an episode
 
 ## Use with eiga-cli
 
@@ -37,6 +38,7 @@ python main.py moviesda -s leo -y 2023
 python main.py isaidub --english -s "avatar" -y 2009
 python main.py dubbed -s "spider man"
 python main.py yts -s "jjk" --play
+python main.py anime -s "blue lock"        # needs yt-dlp on PATH
 ```
 
 ## Global search providers
@@ -52,6 +54,11 @@ newer (API 1.1):
   set `extensions.isaidub.mode` to `english` to use the English catalogue
 - `dubbed` — `aggregate=True`, so core skips it during global fan-out to avoid
   duplicate results; the standalone `dubbed` command is unchanged
+- `anime` — YouTube-channel provider (`year_mode="text"`); a playlist is a
+  series, a video is an episode. Requires `yt-dlp` (`pip install yt-dlp`, or set
+  `extensions.anime.yt_dlp`). Channel list, result limits, timeouts, and
+  `cookies_from_browser` are overridable under `extensions.anime` in core
+  config; defaults live in the manifest.
 
 Global search quality (core 0.10.0): catalogue matching is smart by default,
 catalogue crawling is concurrent, and transient HTTP 429/5xx are retried.
