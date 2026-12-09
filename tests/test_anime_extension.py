@@ -110,7 +110,7 @@ class LineParsingTests(unittest.TestCase):
 
     def test_episode_line_parses_index_and_id(self):
         episode = episode_from_line(
-            "2\t_0L18IQUMBg\tAo Haru Ride | Episode 2", "ref")
+            "2\t_0L18IQUMBg\tNA\tAo Haru Ride | Episode 2", "ref")
         self.assertIsNotNone(episode)
         self.assertEqual(episode.index, 2)
         self.assertEqual(episode.video_id, "_0L18IQUMBg")
@@ -118,17 +118,31 @@ class LineParsingTests(unittest.TestCase):
         self.assertEqual(episode.url, "https://www.youtube.com/watch?v=_0L18IQUMBg")
 
     def test_tabs_inside_a_title_stay_on_one_line(self):
-        episode = episode_from_line("2\t_0L18IQUMBg\tPart One\tPart Two", "ref")
+        episode = episode_from_line("2\t_0L18IQUMBg\tNA\tPart One\tPart Two", "ref")
         self.assertEqual(episode.title, "Part One Part Two")
 
     def test_unavailable_and_malformed_episodes_are_skipped(self):
-        self.assertIsNone(episode_from_line("1\tbad\tTitle", "ref"))
-        self.assertIsNone(episode_from_line("3\tWdwoYpZdstk\t[Private video]", "ref"))
+        self.assertIsNone(episode_from_line("1\tbad\tNA\tTitle", "ref"))
+        self.assertIsNone(episode_from_line(
+            "3\tWdwoYpZdstk\tNA\t[Private video]", "ref"))
         self.assertIsNone(episode_from_line("no tab", "ref"))
 
-    def test_untitled_episode_gets_positional_label(self):
-        episode = episode_from_line("7\tWdwoYpZdstk\t", "ref")
-        self.assertEqual(episode.title, "Episode 7")
+    def test_private_slots_without_a_title_are_skipped(self):
+        # YouTube keeps a slot for private/deleted uploads; yt-dlp prints "NA".
+        self.assertIsNone(episode_from_line("19\ttSgiwYZN2gc\tNA\tNA", "ref"))
+        self.assertIsNone(episode_from_line("20\tWdwoYpZdstk\tNA\t", "ref"))
+        self.assertIsNone(episode_from_line("21\tWdwoYpZdstk\tNA\tNone", "ref"))
+
+    def test_upcoming_premieres_are_skipped(self):
+        self.assertIsNone(episode_from_line(
+            "18\t_umvi7r10tc\tis_upcoming\tEpisode-18", "ref"))
+
+    def test_live_and_finished_streams_are_kept(self):
+        live = episode_from_line("4\tWdwoYpZdstk\tis_live\tLive episode", "ref")
+        self.assertEqual(live.title, "Live episode")
+        finished = episode_from_line(
+            "5\tWdwoYpZdstk\twas_live\tFinished stream", "ref")
+        self.assertEqual(finished.video_id, "WdwoYpZdstk")
 
 
 class SearchTests(unittest.TestCase):
@@ -169,10 +183,12 @@ class SearchTests(unittest.TestCase):
 
     def test_playlist_episodes_skips_unavailable(self):
         lines = [
-            "1\tWdwoYpZdstk\tEpisode 1",
-            "2\t_0L18IQUMBg\tEpisode 2",
-            "2\t_0L18IQUMBg\tDuplicate",
-            "4\tJOxMtsyaqdw\t[Deleted video]",
+            "1\tWdwoYpZdstk\tNA\tEpisode 1",
+            "2\t_0L18IQUMBg\tNA\tEpisode 2",
+            "2\t_0L18IQUMBg\tNA\tDuplicate",
+            "3\tJOxMtsyaqdw\tNA\tNA",
+            "4\tJOxMtsyaqdw\tNA\t[Deleted video]",
+            "5\tJOxMtsyaqdw\tis_upcoming\tPremiere",
         ]
         with patch("eiga_ext_anime.search.list_lines", AsyncMock(return_value=lines)):
             episodes = run(playlist_episodes(playlist_url("PL1"), settings_for()))

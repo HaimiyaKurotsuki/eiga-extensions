@@ -58,10 +58,11 @@ newer (API 1.1):
   series, a video is an episode. Requires `yt-dlp` (`pip install yt-dlp`, or set
   `extensions.anime.yt_dlp`). Channel list, result limits, timeouts, and
   `cookies_from_browser` are overridable under `extensions.anime` in core
-  config; defaults live in the manifest. When the CLI runs from the standalone
-  (PyInstaller) build it strips the bundle's `LD_LIBRARY_PATH`/`PYTHONHOME`
-  before spawning `yt-dlp`, so an external interpreter is not poisoned by the
-  frozen OpenSSL.
+  config; defaults live in the manifest. Private/deleted slots and scheduled
+  premieres are skipped, so only playable episodes are listed. When the CLI
+  runs from the standalone (PyInstaller) build it strips the bundle's
+  `LD_LIBRARY_PATH`/`PYTHONHOME` before spawning `yt-dlp`, so an external
+  interpreter is not poisoned by the frozen OpenSSL.
 
 Global search quality (core 0.10.0): catalogue matching is smart by default,
 catalogue crawling is concurrent, and transient HTTP 429/5xx are retried.

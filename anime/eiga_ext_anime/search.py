@@ -18,9 +18,11 @@ SKIP_TITLES = frozenset({
     "[Private video]", "[Deleted video]", "Private video", "Deleted video",
 })
 
-# A real tab keeps titles containing "|" or " - " intact.
+# A real tab keeps titles containing "|" or " - " intact. ``live_status`` is
+# ``NA`` for ordinary videos and ``is_upcoming`` for a scheduled premiere.
 PLAYLIST_PRINT = "%(title)s\t%(url)s"
-EPISODE_PRINT = "%(playlist_index)s\t%(id)s\t%(title)s"
+EPISODE_PRINT = "%(playlist_index)s\t%(id)s\t%(live_status)s\t%(title)s"
+MISSING_VALUES = frozenset({"", "NA", "N/A", "NONE"})
 
 
 def _base_args() -> list[str]:
@@ -66,25 +68,31 @@ def playlist_from_line(line: str, channel: Channel, referer: str) -> Playlist | 
 
 
 def episode_from_line(line: str, referer: str) -> Episode | None:
-    """Parse one ``index<TAB>id<TAB>title`` line; skip unavailable videos."""
+    """Parse one ``index<TAB>id<TAB>live_status<TAB>title`` line.
+
+    YouTube playlists keep slots for private and deleted uploads: yt-dlp
+    reports their id but prints ``NA`` for the missing title, and a scheduled
+    premiere arrives with ``live_status=is_upcoming``. Neither can be played,
+    so both are dropped instead of offered as a nameless episode.
+    """
     index_text, separator, rest = line.partition("\t")
     if not separator:
         return None
-    video_id, second, title = rest.partition("\t")
+    video_id, second, rest = rest.partition("\t")
+    live_status, third, title = rest.partition("\t")
     video_id = video_id.strip()
-    if not VIDEO_ID_RE.fullmatch(video_id):
+    if not second or not VIDEO_ID_RE.fullmatch(video_id):
         return None
-    title = title.strip() if second else ""
-    if title in SKIP_TITLES:
+    title = " ".join(title.split()) if third else ""
+    if title.upper() in MISSING_VALUES or title in SKIP_TITLES:
         return None
-    # Keep one printed line per episode even if the title embeds a tab.
-    title = " ".join(title.split())
+    if live_status.strip().lower() == "is_upcoming":
+        return None
     try:
         index = int(index_text.strip())
     except ValueError:
         index = 0
-    label = title or (f"Episode {index}" if index else "Episode")
-    return Episode(label, watch_url(video_id), referer, index, video_id)
+    return Episode(title, watch_url(video_id), referer, index, video_id)
 
 
 async def search_channel(channel: Channel, query: str, config: AnimeSettings,
