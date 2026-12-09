@@ -28,8 +28,8 @@ from eiga_ext_anime.search import (episode_from_line, playlist_episodes,
 from eiga_ext_anime.settings import (AnimeSettings, Channel, _channels,
                                      channel_search_url, playlist_url,
                                      settings, validate_query)
-from eiga_ext_anime.ytdlp import (YtDlpError, YtDlpMissing, _reason,
-                                  command_prefix, list_lines)
+from eiga_ext_anime.ytdlp import (YtDlpError, YtDlpMissing, _clean_env,
+                                  _reason, command_prefix, list_lines)
 
 MUSE = Channel("UCYYhAzgWuxPauRXdPpLAX3Q", "Muse India")
 ANIONE = Channel("UC67pLBZ_z4Gd46t6mW7uHjA", "Ani-One India")
@@ -231,6 +231,25 @@ class YtDlpHelperTests(unittest.TestCase):
     def test_explicit_binary_wins(self):
         self.assertEqual(command_prefix("/opt/yt-dlp"), ["/opt/yt-dlp"])
 
+    def test_frozen_build_uses_bundled_downloader(self):
+        with patch("eiga_ext_anime.ytdlp.shutil.which", return_value=None), \
+             patch.object(sys, "frozen", True, create=True), \
+             patch.dict("os.environ", {}, clear=True), \
+             patch.object(sys, "executable", "/opt/eiga-cli"):
+            self.assertEqual(command_prefix(), ["/opt/eiga-cli", "--_yt-dlp"])
+
+    def test_source_build_uses_the_installed_module(self):
+        with patch("eiga_ext_anime.ytdlp.shutil.which", return_value=None), \
+             patch("eiga_ext_anime.ytdlp._module_available", return_value=True), \
+             patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(command_prefix(), [sys.executable, "-m", "yt_dlp"])
+
+    def test_path_binary_wins_over_the_module(self):
+        with patch("eiga_ext_anime.ytdlp.shutil.which",
+                   return_value="/usr/bin/yt-dlp"), \
+             patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(command_prefix(), ["/usr/bin/yt-dlp"])
+
     def test_missing_binary_is_a_clear_error(self):
         with patch("eiga_ext_anime.ytdlp.shutil.which", return_value=None), \
              patch("eiga_ext_anime.ytdlp._module_available", return_value=False), \
@@ -244,6 +263,51 @@ class YtDlpHelperTests(unittest.TestCase):
                          "Video unavailable")
         self.assertEqual(_reason("", "first line"), "first line")
         self.assertEqual(_reason("", ""), "no output")
+
+    def test_error_reason_surfaces_traceback_exception(self):
+        stderr = (
+            "Traceback (most recent call last):\n"
+            '  File "/bin/yt-dlp", line 5, in <module>\n'
+            "    from yt_dlp import main\n"
+            '  File "/usr/lib/yt_dlp/__init__.py", line 17, in <module>\n'
+            "    import ssl\n"
+            "ImportError: libcrypto.so.3: version `OPENSSL_3.3.0' not found\n"
+        )
+        self.assertIn("ImportError", _reason(stderr, ""))
+        self.assertIn("OPENSSL_3.3.0", _reason(stderr, ""))
+
+    def test_error_reason_prefers_error_line_over_traceback(self):
+        stderr = (
+            "Traceback (most recent call last):\n"
+            "  File \"yt_dlp/__init__.py\", line 1, in <module>\n"
+            "RuntimeError: ignored\n"
+            "ERROR: [youtube] abc: Video unavailable\n"
+        )
+        self.assertEqual(_reason(stderr, ""), "[youtube] abc: Video unavailable")
+
+    def test_clean_env_drops_frozen_bundle_paths(self):
+        bundle = "/tmp/_MEI123456"
+        environ = {
+            "HOME": "/home/user",
+            "LD_LIBRARY_PATH": f"{bundle}:/opt/lib",
+            "LD_PRELOAD": f"{bundle}/libhook.so",
+            "PYTHONHOME": bundle,
+            "PYTHONPATH": bundle,
+        }
+        with patch.object(sys, "_MEIPASS", bundle, create=True), \
+             patch.dict("os.environ", environ, clear=True):
+            env = _clean_env()
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/opt/lib")
+        self.assertNotIn("LD_PRELOAD", env)
+        self.assertNotIn("PYTHONHOME", env)
+        self.assertNotIn("PYTHONPATH", env)
+        self.assertEqual(env["HOME"], "/home/user")
+
+    def test_clean_env_is_untouched_outside_a_frozen_build(self):
+        with patch.object(sys, "_MEIPASS", None, create=True), \
+             patch.dict("os.environ", {"LD_LIBRARY_PATH": "/opt/lib"}, clear=True):
+            env = _clean_env()
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/opt/lib")
 
     def test_list_lines_returns_stdout(self):
         lines = run(list_lines(["-c", "printf 'a\\nb\\n'"], timeout=5,

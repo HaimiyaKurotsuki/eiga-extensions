@@ -37,6 +37,48 @@ def _module_available(name: str) -> bool:
         return False
 
 
+def _within(path: str, root: str) -> bool:
+    """Return True when ``path`` is ``root`` or lives inside it."""
+    try:
+        path = os.path.abspath(path)
+        root = os.path.abspath(root)
+        return os.path.commonpath([path, root]) == root
+    except ValueError:
+        return False
+
+
+def _clean_env() -> dict[str, str]:
+    """Return an environment safe for an external ``yt-dlp`` process.
+
+    A frozen (PyInstaller) build prepends its private bundle directory to
+    ``LD_LIBRARY_PATH``. Children inherit that, so a system/venv Python
+    running yt-dlp can load the bundle's OpenSSL instead of its own and die
+    with e.g. ``ImportError: OPENSSL_3.3.0 not found``. Strip the bundle
+    paths (and the matching Python overrides) before spawning yt-dlp.
+    """
+    env = dict(os.environ)
+    bundle = getattr(sys, "_MEIPASS", None)
+    if not bundle:
+        return env
+
+    for name in ("LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH",
+                 "DYLD_INSERT_LIBRARIES"):
+        value = env.get(name)
+        if not value:
+            continue
+        separator = os.pathsep if "LIBRARY_PATH" in name else None
+        parts = value.split(separator) if separator else value.split()
+        kept = [part for part in parts if part and not _within(part, bundle)]
+        if kept:
+            env[name] = (separator or " ").join(kept)
+        else:
+            env.pop(name, None)
+
+    for name in ("PYTHONHOME", "PYTHONPATH"):
+        env.pop(name, None)
+    return env
+
+
 def command_prefix(explicit: str | None = None) -> list[str]:
     """Return the command that runs yt-dlp, resolved lazily."""
     if explicit:
@@ -47,10 +89,12 @@ def command_prefix(explicit: str | None = None) -> list[str]:
     found = shutil.which("yt-dlp")
     if found:
         return [found]
+    if getattr(sys, "frozen", False):
+        # ``sys.executable -m yt_dlp`` cannot work in a frozen build: the
+        # binary's own parser sees ``-m``. Ask it for its bundled copy instead.
+        return [sys.executable, "--_yt-dlp"]
     if _module_available("yt_dlp"):
         return [sys.executable, "-m", "yt_dlp"]
-    if getattr(sys, "frozen", False):
-        return [sys.executable, "--_yt-dlp"]
     found = shutil.which("eiga-cli")
     if found:
         return [found, "--_yt-dlp"]
@@ -61,13 +105,15 @@ def command_prefix(explicit: str | None = None) -> list[str]:
 
 
 def _reason(stderr: str, stdout: str) -> str:
-    for line in stderr.splitlines():
-        line = line.strip()
-        if not line:
-            continue
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    for line in lines:
         if line.upper().startswith("ERROR:"):
-            line = line.split(":", 1)[1].strip()
-        return line[:300]
+            return line.split(":", 1)[1].strip()[:300]
+    if lines and lines[0].startswith("Traceback (most recent call last)"):
+        # The final line carries the actual exception (ImportError, etc.).
+        return lines[-1][:300]
+    if lines:
+        return lines[0][:300]
     for line in stdout.splitlines():
         if line.strip():
             return line.strip()[:300]
@@ -84,6 +130,7 @@ async def list_lines(args: Sequence[str], *, timeout: float,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=_clean_env(),
         )
     except FileNotFoundError as exc:
         raise YtDlpMissing(f"yt-dlp was not found at {command[0]!r}.") from exc

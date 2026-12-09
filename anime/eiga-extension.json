@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "anime",
   "name": "Anime (YouTube)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": ">=1.1,<2.0",
   "description": "Anime series and episodes from YouTube channels (Muse India, Ani-One India, It's Anime) via yt-dlp.",
   "module": "eiga_ext_anime",
