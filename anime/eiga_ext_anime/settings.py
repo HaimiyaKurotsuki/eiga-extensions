@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from urllib.parse import quote_plus
 
 from eiga_cli.api.errors import NoResultsError
 
@@ -27,7 +26,7 @@ class Channel:
 @dataclass(frozen=True)
 class AnimeSettings:
     channels: tuple[Channel, ...]
-    search_end: int = 50
+    playlist_scan: int = 1000
     search_timeout: float = 15.0
     command_timeout: float = 45.0
     episode_timeout: float = 60.0
@@ -78,7 +77,7 @@ def settings(ctx) -> AnimeSettings:
     # stay below that; the named command can afford a longer deadline.
     return AnimeSettings(
         channels=_channels(raw.get("channels")),
-        search_end=_number(raw.get("search_end"), 50, 1, 200, int),
+        playlist_scan=_number(raw.get("playlist_scan"), 1000, 1, 10000, int),
         search_timeout=_number(raw.get("search_timeout"), 15.0, 1.0, 18.0, float),
         command_timeout=_number(raw.get("command_timeout"), 45.0, 1.0, 300.0, float),
         episode_timeout=_number(raw.get("episode_timeout"), 60.0, 1.0, 600.0, float),
@@ -98,9 +97,9 @@ def validate_query(query, year=None) -> str:
     return text
 
 
-def channel_search_url(channel_id: str, query: str) -> str:
-    return (f"https://www.youtube.com/channel/{channel_id}"
-            f"/search?query={quote_plus(query)}")
+def channel_playlists_url(channel_id: str) -> str:
+    """The channel's own playlist catalogue, independent of search ranking."""
+    return f"https://www.youtube.com/channel/{channel_id}/playlists"
 
 
 def playlist_url(playlist_id: str) -> str:

@@ -1,4 +1,11 @@
-"""Channel-scoped search and playlist enumeration through yt-dlp."""
+"""Channel playlist enumeration and local title matching through yt-dlp.
+
+YouTube's in-channel search is not a catalogue: it ranks a handful of videos
+and playlists, changes with case and wording, and can omit a playlist that
+plainly exists on the channel. Enumerating the channel's ``/playlists`` tab
+once and matching titles locally is deterministic, complete, and fast enough
+for the fan-out budget.
+"""
 
 from __future__ import annotations
 
@@ -6,10 +13,11 @@ import asyncio
 import re
 from urllib.parse import parse_qs, urlsplit
 
+from eiga_cli.api import match_score
 from eiga_cli.api.errors import ExtensionError
 
 from .models import Episode, Playlist
-from .settings import (AnimeSettings, Channel, channel_search_url,
+from .settings import (AnimeSettings, Channel, channel_playlists_url,
                        playlist_url, settings, validate_query, watch_url)
 from .ytdlp import list_lines
 
@@ -23,6 +31,34 @@ SKIP_TITLES = frozenset({
 PLAYLIST_PRINT = "%(title)s\t%(url)s"
 EPISODE_PRINT = "%(playlist_index)s\t%(id)s\t%(live_status)s\t%(title)s"
 MISSING_VALUES = frozenset({"", "NA", "N/A", "NONE"})
+
+# Titles abbreviate languages ("EN Sub", "JPN Dub"), so a plain token match on
+# "english" would miss them. Expand a language word to its common spellings.
+LANGUAGE_ALIASES = {
+    "english": ("english", "eng", "en"),
+    "eng": ("eng", "english", "en"),
+    "en": ("en", "eng", "english"),
+    "tamil": ("tamil", "tam"),
+    "tam": ("tam", "tamil"),
+    "telugu": ("telugu", "tel"),
+    "tel": ("tel", "telugu"),
+    "hindi": ("hindi", "hin"),
+    "hin": ("hin", "hindi"),
+    "malayalam": ("malayalam", "mal"),
+    "mal": ("mal", "malayalam"),
+    "kannada": ("kannada", "kan"),
+    "kan": ("kan", "kannada"),
+    "bengali": ("bengali", "bangla", "ben"),
+    "bangla": ("bangla", "bengali", "ben"),
+    "japanese": ("japanese", "jpn", "jp"),
+    "jpn": ("jpn", "japanese", "jp"),
+    "korean": ("korean", "kor"),
+    "kor": ("kor", "korean"),
+    "dubbed": ("dubbed", "dub"),
+    "dub": ("dub", "dubbed"),
+    "subbed": ("subbed", "sub"),
+    "sub": ("sub", "subbed"),
+}
 
 
 def _base_args() -> list[str]:
@@ -95,15 +131,51 @@ def episode_from_line(line: str, referer: str) -> Episode | None:
     return Episode(title, watch_url(video_id), referer, index, video_id)
 
 
-async def search_channel(channel: Channel, query: str, config: AnimeSettings,
-                         *, timeout: float | None = None) -> list[Playlist]:
-    """Search one channel and return the playlists it exposes."""
-    referer = channel_search_url(channel.id, query)
+def query_variants(query: str) -> list[str]:
+    """Expand language words so "english" also matches "EN Sub" titles."""
+    words = str(query or "").split()
+    positions = [position for position, word in enumerate(words)
+                 if word.casefold().strip(",.") in LANGUAGE_ALIASES]
+    if not positions:
+        return [query]
+    variants = {tuple(words)}
+    for position in positions:
+        key = words[position].casefold().strip(",.")
+        expanded = set()
+        for variant in variants:
+            for alias in LANGUAGE_ALIASES[key]:
+                parts = list(variant)
+                parts[position] = alias
+                expanded.add(tuple(parts))
+        variants |= expanded
+    return [" ".join(parts) for parts in sorted(variants)]
+
+
+def rank_playlists(playlists: list[Playlist], query: str) -> list[Playlist]:
+    """Keep playlists whose title matches the query, best match first."""
+    variants = query_variants(query)
+    scored: list[tuple[tuple[int, float], int, Playlist]] = []
+    for order, item in enumerate(playlists):
+        best: tuple[int, float] | None = None
+        for variant in variants:
+            score = match_score(item.title, variant)
+            if score is not None and (best is None or score > best):
+                best = score
+        if best is not None:
+            scored.append((best, order, item))
+    scored.sort(key=lambda entry: (-entry[0][0], -entry[0][1], entry[1]))
+    return [item for _, _, item in scored]
+
+
+async def channel_playlists(channel: Channel, config: AnimeSettings,
+                            *, timeout: float | None = None) -> list[Playlist]:
+    """Enumerate every public playlist on one channel (no query filtering)."""
+    referer = channel_playlists_url(channel.id)
     lines = await list_lines(
         [
             *_base_args(),
             *_cookie_args(config),
-            "--playlist-end", str(config.search_end),
+            "--playlist-end", str(config.playlist_scan),
             "--print", PLAYLIST_PRINT,
             referer,
         ],
@@ -123,26 +195,28 @@ async def search_channel(channel: Channel, query: str, config: AnimeSettings,
 
 async def search_all(ctx, query, year=None, *, timeout: float | None = None
                      ) -> tuple[list[Playlist], list[str]]:
-    """Search every configured channel in parallel.
+    """Match every configured channel's playlists against the query.
 
     Returns ``(playlists, errors)``: one channel failing must not hide the
     other channel's results. Only an empty result with errors is raised by the
-    caller.
+    caller. A year is treated as a hint: when no title carries it, the same
+    catalogue is matched again without it instead of returning nothing.
     """
     config = settings(ctx)
     needle = validate_query(query, year)
+    base = " ".join(str(query or "").split())
     if not config.channels:
         raise ExtensionError(
             "No anime channels configured. Set extensions.anime.channels in config.json."
         )
     effective = timeout if timeout is not None else config.search_timeout
     outcomes = await asyncio.gather(
-        *(search_channel(channel, needle, config, timeout=effective)
+        *(channel_playlists(channel, config, timeout=effective)
           for channel in config.channels),
         return_exceptions=True,
     )
 
-    playlists: list[Playlist] = []
+    catalogue: list[Playlist] = []
     seen: set[str] = set()
     errors: list[str] = []
     for channel, outcome in zip(config.channels, outcomes):
@@ -153,8 +227,12 @@ async def search_all(ctx, query, year=None, *, timeout: float | None = None
             if item.playlist_id in seen:
                 continue
             seen.add(item.playlist_id)
-            playlists.append(item)
-    return playlists, errors
+            catalogue.append(item)
+
+    ranked = rank_playlists(catalogue, needle)
+    if not ranked and base and base != needle:
+        ranked = rank_playlists(catalogue, base)
+    return ranked, errors
 
 
 async def playlist_episodes(url: str, config: AnimeSettings,
@@ -184,9 +262,11 @@ async def playlist_episodes(url: str, config: AnimeSettings,
 
 
 __all__ = [
+    "channel_playlists",
     "episode_from_line",
     "playlist_episodes",
     "playlist_from_line",
+    "query_variants",
+    "rank_playlists",
     "search_all",
-    "search_channel",
 ]

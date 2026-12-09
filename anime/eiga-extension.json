@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "anime",
   "name": "Anime (YouTube)",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "api": ">=1.1,<2.0",
   "description": "Anime series and episodes from YouTube channels (Muse India, Ani-One India, It's Anime) via yt-dlp.",
   "module": "eiga_ext_anime",
@@ -23,7 +23,7 @@
         "name": "It's Anime powered by REMOW"
       }
     ],
-    "search_end": 50,
+    "playlist_scan": 1000,
     "search_timeout": 15,
     "command_timeout": 45,
     "episode_timeout": 60,

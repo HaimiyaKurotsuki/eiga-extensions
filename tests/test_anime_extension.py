@@ -22,11 +22,11 @@ from eiga_cli.api import MediaRequest, SearchResult
 import eiga_ext_anime as anime
 from eiga_ext_anime.models import Episode, Playlist
 from eiga_ext_anime.provider import episode_labels, media_title
-from eiga_ext_anime.search import (episode_from_line, playlist_episodes,
-                                   playlist_from_line, search_all,
-                                   search_channel)
+from eiga_ext_anime.search import (channel_playlists, episode_from_line,
+                                   playlist_episodes, playlist_from_line,
+                                   query_variants, rank_playlists, search_all)
 from eiga_ext_anime.settings import (AnimeSettings, Channel, _channels,
-                                     channel_search_url, playlist_url,
+                                     channel_playlists_url, playlist_url,
                                      settings, validate_query)
 from eiga_ext_anime.ytdlp import (YtDlpError, YtDlpMissing, _clean_env,
                                   _reason, command_prefix, list_lines)
@@ -57,7 +57,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual([c.id for c in config.channels],
                          ["UCYYhAzgWuxPauRXdPpLAX3Q", "UC67pLBZ_z4Gd46t6mW7uHjA",
                           "UCsj_CYajUSQ2ca8bYCMan9g"])
-        self.assertEqual(config.search_end, 50)
+        self.assertEqual(config.playlist_scan, 1000)
 
     def test_bad_channel_entries_are_dropped(self):
         channels = _channels([
@@ -71,12 +71,13 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(channels[1].name, "UC67pLBZ_z4Gd46t6mW7uHjA")
 
     def test_numbers_are_clamped(self):
-        config = settings(context(search_end=10_000, search_timeout=999,
+        config = settings(context(playlist_scan=999_999, search_timeout=999,
                                   episode_limit=0, command_timeout=-5))
-        self.assertEqual(config.search_end, 200)
+        self.assertEqual(config.playlist_scan, 10_000)
         self.assertEqual(config.search_timeout, 18.0)
         self.assertEqual(config.episode_limit, 1)
         self.assertEqual(config.command_timeout, 1.0)
+        self.assertEqual(settings(context(playlist_scan=0)).playlist_scan, 1)
 
     def test_query_validation(self):
         self.assertEqual(validate_query("  blue   lock ", "2022"), "blue lock 2022")
@@ -86,9 +87,8 @@ class SettingsTests(unittest.TestCase):
 
     def test_url_builders(self):
         self.assertEqual(
-            channel_search_url(MUSE.id, "blue lock"),
-            "https://www.youtube.com/channel/UCYYhAzgWuxPauRXdPpLAX3Q"
-            "/search?query=blue+lock",
+            channel_playlists_url(MUSE.id),
+            "https://www.youtube.com/channel/UCYYhAzgWuxPauRXdPpLAX3Q/playlists",
         )
         self.assertEqual(playlist_url("PLx"), "https://www.youtube.com/playlist?list=PLx")
 
@@ -146,39 +146,99 @@ class LineParsingTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
-    def test_channel_search_filters_and_dedupes(self):
+    def test_channel_catalogue_dedupes_and_keeps_playlists_only(self):
         lines = [
             "Blue Lock\thttps://www.youtube.com/playlist?list=PL0123456789",
             "Blue Lock again\thttps://www.youtube.com/playlist?list=PL0123456789",
             "Episode 1\thttps://www.youtube.com/watch?v=u2DagDGS1uQ",
         ]
         with patch("eiga_ext_anime.search.list_lines", AsyncMock(return_value=lines)):
-            found = run(search_channel(MUSE, "blue lock", settings_for()))
+            found = run(channel_playlists(MUSE, settings_for()))
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].playlist_id, "PL0123456789")
+        self.assertEqual(found[0].channel, "Muse India")
+
+    def test_channel_catalogue_reads_the_playlists_tab(self):
+        seen = {}
+
+        async def fake(args, *, timeout, prefix=None):
+            seen["args"] = args
+            seen["timeout"] = timeout
+            return []
+
+        config = settings_for(playlist_scan=250, search_timeout=7)
+        with patch("eiga_ext_anime.search.list_lines", side_effect=fake):
+            run(channel_playlists(MUSE, config))
+        self.assertIn(channel_playlists_url(MUSE.id), seen["args"])
+        self.assertNotIn("search?query=", " ".join(seen["args"]))
+        position = seen["args"].index("--playlist-end")
+        self.assertEqual(seen["args"][position + 1], "250")
+        self.assertEqual(seen["timeout"], 7)
+
+    def test_language_words_expand_to_title_abbreviations(self):
+        variants = query_variants("classroom of the elite english")
+        self.assertIn("classroom of the elite english", variants)
+        self.assertIn("classroom of the elite en", variants)
+        self.assertIn("classroom of the elite eng", variants)
+        self.assertEqual(query_variants("blue lock"), ["blue lock"])
+
+    def test_ranking_keeps_every_dub_and_prefers_the_closest_title(self):
+        catalogue = [
+            Playlist("[Hindi Dub] Classroom of the Elite | Muse IN",
+                     playlist_url("PLH"), "ref", "Muse India", "PLH"),
+            Playlist("[Tamil Dub] Classroom of the Elite | Muse IN",
+                     playlist_url("PLT"), "ref", "Muse India", "PLT"),
+            Playlist("[Telugu Dub] Classroom of the Elite | Muse IN",
+                     playlist_url("PLE"), "ref", "Muse India", "PLE"),
+            Playlist("Blue Lock", playlist_url("PLB"), "ref", "Muse India", "PLB"),
+        ]
+        ranked = rank_playlists(catalogue, "classroom of the elite")
+        self.assertEqual([p.playlist_id for p in ranked], ["PLH", "PLT", "PLE"])
+
+        tamil = rank_playlists(catalogue, "classroom of the elite tamil")
+        self.assertEqual([p.playlist_id for p in tamil], ["PLT"])
+        self.assertEqual(
+            [p.playlist_id for p in rank_playlists(catalogue, "blue lock")], ["PLB"])
+
+    def test_abbreviated_dub_matches_the_spelled_language(self):
+        catalogue = [
+            Playlist("[EN Sub] Classroom of the Elite | Muse IN",
+                     playlist_url("PL1"), "ref", "Muse India", "PL1"),
+        ]
+        self.assertEqual(
+            [p.playlist_id for p in rank_playlists(catalogue, "english")], ["PL1"])
+
+    def test_search_all_collects_every_channel_catalogue(self):
+        shared = Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")
+        other = Playlist("Blue Lock S2", playlist_url("PL2"), "ref", "Ani-One India", "PL2")
+
+        async def fake(channel, config, *, timeout=None):
+            return [shared] if channel.id == MUSE.id else [shared, other]
+
+        with patch("eiga_ext_anime.search.channel_playlists", side_effect=fake):
+            playlists, errors = run(search_all(context(), "blue lock"))
+        self.assertEqual([p.playlist_id for p in playlists], ["PL1", "PL2"])
+        self.assertEqual(errors, [])
 
     def test_search_all_survives_one_failing_channel(self):
-        async def fake(channel, query, config, *, timeout=None):
+        async def fake(channel, config, *, timeout=None):
             if channel.id == ANIONE.id:
                 raise YtDlpError("yt-dlp timed out after 15s")
             return [Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")]
 
-        with patch("eiga_ext_anime.search.search_channel", side_effect=fake):
+        with patch("eiga_ext_anime.search.channel_playlists", side_effect=fake):
             playlists, errors = run(search_all(context(), "blue lock"))
         self.assertEqual(len(playlists), 1)
         self.assertEqual(len(errors), 1)
         self.assertIn("Ani-One India", errors[0])
 
-    def test_search_all_merges_and_dedupes_playlists(self):
-        shared = Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")
-        other = Playlist("Blue Lock S2", playlist_url("PL2"), "ref", "Ani-One India", "PL2")
+    def test_year_falls_back_to_the_title_when_no_playlist_carries_it(self):
+        async def fake(channel, config, *, timeout=None):
+            return [Playlist("Blue Lock", playlist_url("PL1"), "ref", "Muse India", "PL1")]
 
-        async def fake(channel, query, config, *, timeout=None):
-            return [shared] if channel.id == MUSE.id else [shared, other]
-
-        with patch("eiga_ext_anime.search.search_channel", side_effect=fake):
-            playlists, errors = run(search_all(context(), "blue lock"))
-        self.assertEqual([p.playlist_id for p in playlists], ["PL1", "PL2"])
+        with patch("eiga_ext_anime.search.channel_playlists", side_effect=fake):
+            playlists, errors = run(search_all(context(), "blue lock", "2022"))
+        self.assertEqual([p.playlist_id for p in playlists], ["PL1"])
         self.assertEqual(errors, [])
 
     def test_playlist_episodes_skips_unavailable(self):

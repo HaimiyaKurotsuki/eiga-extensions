@@ -1,7 +1,7 @@
 """Anime (YouTube) extension entrypoint.
 
-Two channels are searched through yt-dlp: a playlist is a series/season and
-each video inside it is an episode.
+Every configured YouTube channel is browsed through its ``/playlists`` tab by
+yt-dlp: a playlist is a series/season and each video inside it is an episode.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def register(registry) -> None:
         name="anime", aliases=("ani",),
         help="Search anime playlists on YouTube channels",
         configure=configure_parser, handler=run,
-        description="Browse Muse India and Ani-One India series and episodes via yt-dlp.",
+        description="Browse Muse India, Ani-One India and REMOW series and episodes via yt-dlp.",
     )
     from .provider import resolve as resolve_provider
     from .provider import search as search_provider

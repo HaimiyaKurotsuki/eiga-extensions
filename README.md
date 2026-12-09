@@ -55,12 +55,16 @@ newer (API 1.1):
 - `dubbed` — `aggregate=True`, so core skips it during global fan-out to avoid
   duplicate results; the standalone `dubbed` command is unchanged
 - `anime` — YouTube-channel provider (`year_mode="text"`); a playlist is a
-  series, a video is an episode. Requires `yt-dlp` (`pip install yt-dlp`, or set
-  `extensions.anime.yt_dlp`). Channel list, result limits, timeouts, and
-  `cookies_from_browser` are overridable under `extensions.anime` in core
-  config; defaults live in the manifest. Private/deleted slots and scheduled
-  premieres are skipped, so only playable episodes are listed. When the CLI
-  runs from the standalone (PyInstaller) build it strips the bundle's
+  series, a video is an episode. Search reads each channel's `/playlists` tab
+  and ranks titles locally, because YouTube's in-channel search omits existing
+  playlists and changes with wording. A bare language (`-s tamil`, `-s hindi`)
+  lists that dub across channels; `english` also matches `EN Sub` titles.
+  Requires `yt-dlp` (`pip install yt-dlp`, or set `extensions.anime.yt_dlp`).
+  Channel list, `playlist_scan`, timeouts, and `cookies_from_browser` are
+  overridable under `extensions.anime` in core config; defaults live in the
+  manifest. Private/deleted slots and scheduled premieres are skipped, so only
+  playable episodes are listed. When the CLI runs from the standalone
+  (PyInstaller) build it strips the bundle's
   `LD_LIBRARY_PATH`/`PYTHONHOME` before spawning `yt-dlp`, so an external
   interpreter is not poisoned by the frozen OpenSSL.
 
